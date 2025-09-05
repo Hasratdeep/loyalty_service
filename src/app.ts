@@ -1,8 +1,6 @@
 import express, { Request, Response, Express } from "express";
+/*representing single purchase.*/
 
-/**
- * Interface representing a single purchase.
- */
 interface Purchase {
     storeLocation: string;
     amount: number;
@@ -14,9 +12,7 @@ interface Purchase {
     date: string;
 }
 
-/**
- * Interface representing a customer.
- */
+/*representing a customer*/
 interface Customer {
     id: number;
     name: string;
@@ -59,7 +55,7 @@ const customers: Customer[] = [
 const app: Express = express();
 app.use(express.json());
 
-/** --- Constants --- */
+/* Constants */
 const STATUS_MULTIPLIERS = {
     BRONZE: 1.0,
     SILVER: 1.1,
@@ -72,9 +68,6 @@ function normalizeStore(store?: string) {
     return store?.trim().toLowerCase();
 }
 
-/**
- * Retrieve a customer by ID.
- */
 app.get("/api/customers/:id", (req: Request, res: Response): void => {
     const customerId: number = parseInt(req.params.id);
     const customer: Customer | undefined = customers.find(
@@ -87,9 +80,6 @@ app.get("/api/customers/:id", (req: Request, res: Response): void => {
     }
 });
 
-/**
- * Record a purchase for a customer and update status based on points.
- */
 app.post("/api/customers/:id/purchase", (req: Request, res: Response): void => {
     const customerId: number = parseInt(req.params.id);
     const customer: Customer | undefined = customers.find(
@@ -112,31 +102,30 @@ app.post("/api/customers/:id/purchase", (req: Request, res: Response): void => {
         return;
     }
 
-    // 1. Base points
+    /*Base points*/
     const basePoints = Math.floor(purchaseAmount / 10);
 
-    // 2. Status multiplier
+    /*Status multiplier*/
     const statusMultiplier = STATUS_MULTIPLIERS[customer.status];
 
-    // 3. Preferred store bonus
+    /*Preferred store bonus*/
     const isPreferred =
         normalizeStore(storeLocation) === normalizeStore(customer.preferredStore);
     const preferredMultiplier = isPreferred ? PREFERRED_STORE_MULTIPLIER : 1.0;
-
-    // 4. Total multiplier (capped at 3.0)
+    /*Total multiplier (capped at 3.0)*/
     let totalMultiplier = statusMultiplier * preferredMultiplier;
     if (totalMultiplier > MAX_MULTIPLIER) {
         totalMultiplier = MAX_MULTIPLIER;
     }
 
-    // 5. Final earned points
+    /*Final earned points*/
     const earned = Math.floor(basePoints * totalMultiplier);
 
-    // 6. Update customer
+    /*Update customer*/
     customer.points += earned;
     customer.lastPurchaseDate = new Date().toISOString();
 
-    // 7. Update status
+    /*Update status*/
     if (customer.points >= 750) {
         customer.status = "GOLD";
         customer.lastStatusChange = new Date().toISOString();
@@ -148,7 +137,7 @@ app.post("/api/customers/:id/purchase", (req: Request, res: Response): void => {
         customer.lastStatusChange = new Date().toISOString();
     }
 
-    // 8. Save purchase record
+    /*Save purchase record*/
     customer.purchases.push({
         storeLocation,
         amount: purchaseAmount,
@@ -163,9 +152,7 @@ app.post("/api/customers/:id/purchase", (req: Request, res: Response): void => {
     res.json(customer);
 });
 
-/**
- * Update customer preferences, such as notifications, preferred store, and email.
- */
+/* Update customer preferences, such as notifications, preferred store, and email. */
 app.patch(
     "/api/customers/:id/preferences",
     (req: Request, res: Response): void => {
@@ -191,5 +178,33 @@ app.patch(
         res.json(customer);
     }
 );
+
+app.post("/api/customers/:id/adjust", (req: Request, res: Response): void => {
+    const customerId: number = parseInt(req.customers.id);
+    const customer: Customer | undefined = customers.find((c) => c.id === customerId);
+
+    if (!customer) {
+        res.status(404).send("Customer not found");
+        return;
+    }
+
+    const adjustment: number = req.body.adjustment; 
+    if (typeof adjustment== "number") {
+        res.status(400).send("Adjustment must be a number either positive or negative.");
+        return;
+    }
+
+    /*adjustment can be below zero*/
+    customer.points = Math.max(0, customer.points + adjustment);
+
+    /* Update status*/
+    if (customer.points >= 750) {
+        customer.status = "GOLD";
+    } else if (customer.points >= 600) {
+        customer.status = "SILVER";
+    } else {
+        customer.status = "BRONZE";
+    }
+});
 
 export default app;
